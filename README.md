@@ -6,7 +6,7 @@ game, and one click to save any of them into your schematics folder, ready to lo
 No more hunting through Discord archives and download pages: search by name, author or tag, pick
 a category such as Farms › Mob farms › Iron, look at the size and block count, and download.
 
-Fabric mod for Minecraft 26.3. Client only: works on any server.
+Fabric mod for Minecraft 26.3 or 26.4. Client only: works on any server.
 
 [![Schematic Vault demo: browse, search, preview in 3D and place with Litematica](docs/media/demo-poster.jpg)](docs/media/demo.mp4)
 
@@ -79,7 +79,7 @@ the key that opens the vault. They are saved in `config/schematicvault.json`.
 
 ## Requirements
 
-Minecraft 26.3 · Fabric Loader 0.19.5+ · Fabric API · Java 25. Litematica (or any mod that reads
+Minecraft 26.3 or 26.4 · Fabric Loader 0.19.5+ (0.20.1+ on 26.4) · Fabric API · Java 25. Litematica (or any mod that reads
 schematics) to place the designs.
 
 ## Development
