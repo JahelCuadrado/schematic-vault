@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -94,7 +95,7 @@ public final class ThumbnailCache {
   public void release() {
     released = true;
     for (Thumbnail thumbnail : loaded.values()) {
-      textures.release(thumbnail.texture());
+      ThumbnailTexture.release(textures, thumbnail.texture(), thumbnail.resources());
     }
     loaded.clear();
   }
@@ -154,15 +155,16 @@ public final class ThumbnailCache {
     Identifier texture = SchematicVaultClient.id(TEXTURE_PATH + nextTextureId++);
     int width = image.getWidth();
     int height = image.getHeight();
-    textures.register(texture, new ThumbnailTexture(texture.toString(), image));
-    loaded.put(url, new Thumbnail(texture, width, height));
+    TextureResources resources = ThumbnailTexture.upload(textures, texture, image);
+    loaded.put(url, new Thumbnail(texture, width, height, resources));
     evictOldest();
   }
 
   private void evictOldest() {
     Iterator<Map.Entry<String, Thumbnail>> oldest = loaded.entrySet().iterator();
     while (loaded.size() > MAX_TEXTURES && oldest.hasNext()) {
-      textures.release(oldest.next().getValue().texture());
+      Thumbnail evicted = oldest.next().getValue();
+      ThumbnailTexture.release(textures, evicted.texture(), evicted.resources());
       oldest.remove();
     }
   }
@@ -180,6 +182,6 @@ public final class ThumbnailCache {
     return directory.resolve(RemotePaths.pathOf(url).replace(PATH_SEPARATOR, FILE_SEPARATOR));
   }
 
-  /** A loaded thumbnail: its texture and size in pixels. */
-  public record Thumbnail(Identifier texture, int width, int height) {}
+  /** A loaded thumbnail: its texture, size in pixels and GPU memory. */
+  public record Thumbnail(Identifier texture, int width, int height, TextureResources resources) {}
 }

@@ -5,6 +5,7 @@ import com.einsteinmods.schematicvault.core.volume.LayerRange;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.ComponentPath;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
@@ -12,7 +13,6 @@ import net.minecraft.client.gui.navigation.FocusNavigationEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.ARGB;
@@ -96,18 +96,17 @@ final class LayerSlider extends AbstractWidget {
   }
 
   @Override
-  protected void extractWidgetRenderState(
-      GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+  protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
     int white = ARGB.white(alpha);
     graphics.blitSprite(
-        RenderPipelines.GUI_TEXTURED,
+        GuiPipeline.TEXTURED,
         isFocused() ? TRACK_FOCUSED : TRACK,
         getX(),
         getY(),
         width,
         height,
         white);
-    Handle highlighted = isFocused() ? grabbed : isHovered() ? nearest(mouseY) : null;
+    Handle highlighted = isFocused() ? grabbed : isHovered() ? nearest(graphics.mouseY()) : null;
     extractHandle(graphics, Handle.UPPER, highlighted, white);
     extractHandle(graphics, Handle.LOWER, highlighted, white);
   }
@@ -115,7 +114,7 @@ final class LayerSlider extends AbstractWidget {
   private void extractHandle(
       GuiGraphicsExtractor graphics, Handle handle, @Nullable Handle highlighted, int color) {
     graphics.blitSprite(
-        RenderPipelines.GUI_TEXTURED,
+        GuiPipeline.TEXTURED,
         handle == highlighted ? HANDLE_HOVERED : HANDLE,
         getX(),
         handleTop(handle),

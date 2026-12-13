@@ -100,7 +100,8 @@ final class TextControl extends OptionControl<String> {
     box.setTextColor(isValid() ? VALID_TEXT_COLOR : INVALID_TEXT_COLOR);
     int width = controlWidth();
     box.setRectangle(width, BOX_HEIGHT, getRight() - width - BOX_INSET, getY() + BOX_INSET);
-    box.extractRenderState(graphics, 0, 0, 0.0F);
+    // Drawn without hover or tooltip, as 26.3's extractRenderState(graphics, 0, 0, 0) drew it.
+    box.extractWidgetRenderState(graphics);
   }
 
   @Override

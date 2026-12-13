@@ -30,11 +30,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class LitematicaSchematicRowMixin {
   @Inject(method = "render", at = @At("TAIL"), require = 0)
   private void schematicvault$drawThumbnail(
-      @Coerce GuiGraphicsExtractor graphics,
-      int mouseX,
-      int mouseY,
-      boolean selected,
-      CallbackInfo info) {
+      @Coerce GuiGraphicsExtractor graphics, boolean selected, CallbackInfo info) {
     LitematicaRowImages.drawSchematicRow(graphics, this);
   }
 

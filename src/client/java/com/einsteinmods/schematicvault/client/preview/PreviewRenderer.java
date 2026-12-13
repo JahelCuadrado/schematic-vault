@@ -4,6 +4,7 @@ import com.einsteinmods.schematicvault.core.preview.TurnTable;
 import com.einsteinmods.schematicvault.core.volume.LayerOffsets;
 import com.einsteinmods.schematicvault.core.volume.LayerRange;
 import com.mojang.blaze3d.ProjectionType;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -11,28 +12,28 @@ import com.mojang.renderpearl.api.buffers.GpuBuffer;
 import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
 import com.mojang.renderpearl.api.commands.RenderPass;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.textures.AddressMode;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import com.mojang.renderpearl.api.textures.GpuSampler;
 import com.mojang.renderpearl.api.textures.GpuTexture;
 import com.mojang.renderpearl.api.textures.GpuTextureView;
 import java.util.List;
-import java.util.Optional;
-import java.util.OptionalDouble;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.gui.render.pip.PictureInPictureRenderer;
 import net.minecraft.client.renderer.Projection;
 import net.minecraft.client.renderer.ProjectionMatrixBuffer;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.renderer.RenderPassLayouts;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.SubmitNodeStorage;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
+import net.minecraft.client.renderer.pipeline.RenderPipelines;
+import net.minecraft.client.renderer.pipeline.variant.BlockRenderPipelineVariant;
 import net.minecraft.client.renderer.state.gui.BlitRenderState;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
@@ -54,11 +55,11 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>A redraw happens only when the scene is new, resized or the camera moved: an orthographic
  * projection over the texture, one render pass drawing the uploaded layers with vanilla's block
- * pipelines ({@code RenderPipelines.SOLID_BLOCK}, {@code CUTOUT_BLOCK}, {@code TRANSLUCENT_BLOCK},
- * those of moving blocks: block vertex format, model-view transform, block atlas and lightmap), the
- * way {@code DebugCrosshairRenderer#render} draws its persistent buffer; then the block entities,
- * submitted with their vanilla renderers and drawn by the feature dispatcher, with the view in the
- * model-view matrix and level lighting, as in the world. Every other frame only adds one blit.
+ * pipelines ({@code RenderPipelines#block}: solid, cutout and translucent, those of moving blocks:
+ * block vertex format, model-view transform, block atlas and lightmap), the way {@code
+ * DebugCrosshairRenderer#render} draws its persistent buffer; then the block entities, submitted
+ * with their vanilla renderers and drawn by the feature dispatcher, with the view in the model-view
+ * matrix and level lighting, as in the world. Every other frame only adds one blit.
  *
  * <p>Layers: it draws the run of each render layer that holds the shown Y layers ({@link
  * PreviewScene#geometry}, offsets per layer), translucent quads with their per-layer sorted
@@ -98,6 +99,17 @@ public final class PreviewRenderer extends PictureInPictureRenderer<PreviewRende
   private static final String DYNAMIC_TRANSFORMS = "DynamicTransforms";
   private static final String BLOCK_ATLAS = "Sampler0";
   private static final String LIGHTMAP = "Sampler2";
+
+  // Built once, as vanilla's RenderTypes builds its moving-block pipelines.
+  private static final RenderPipeline SOLID_BLOCK =
+      RenderPipelines.block(
+          new RenderPipelines.BlockParameters(BlockRenderPipelineVariant.SOLID, null));
+  private static final RenderPipeline CUTOUT_BLOCK =
+      RenderPipelines.block(
+          new RenderPipelines.BlockParameters(BlockRenderPipelineVariant.CUTOUT, null));
+  private static final RenderPipeline TRANSLUCENT_BLOCK =
+      RenderPipelines.block(
+          new RenderPipelines.BlockParameters(BlockRenderPipelineVariant.TRANSLUCENT, null));
 
   private final PoseStack poseStack = new PoseStack();
   private final SubmitNodeStorage storage = new SubmitNodeStorage();
@@ -143,7 +155,7 @@ public final class PreviewRenderer extends PictureInPictureRenderer<PreviewRende
     // The texture is stored bottom row first: v runs from 1 at the top to 0.
     guiRenderState.addBlitToCurrentLayer(
         new BlitRenderState(
-            RenderPipelines.GUI_TEXTURED_PREMULTIPLIED_ALPHA,
+            GuiPipeline.TEXTURED_PREMULTIPLIED_ALPHA,
             textures,
             state.pose(),
             state.x0(),
@@ -282,7 +294,7 @@ public final class PreviewRenderer extends PictureInPictureRenderer<PreviewRende
       GpuTextureView depthView) {
     Minecraft minecraft = Minecraft.getInstance();
     GpuTextureView atlas =
-        minecraft.getAtlasManager().getAtlasOrThrow(AtlasIds.BLOCKS).getTextureView();
+        minecraft.getAtlasManager().getAtlasOrThrow(AtlasIds.BLOCKS).getTexture().textureView();
     GpuSampler atlasSampler =
         RenderSystem.getSamplerCache()
             .getSampler(
@@ -298,8 +310,7 @@ public final class PreviewRenderer extends PictureInPictureRenderer<PreviewRende
     try (RenderPass pass =
         RenderSystem.getDevice()
             .createCommandEncoder()
-            .createRenderPass(
-                PASS_LABEL, colorView, Optional.empty(), depthView, OptionalDouble.empty())) {
+            .createRenderPass(PASS_LABEL, RenderPassLayouts.COLOR_DEPTH, colorView, depthView)) {
       List<PreviewScene.Layer> layers = geometry.layers();
       for (int index = 0; index < layers.size(); index++) {
         PreviewScene.Layer layer = layers.get(index);
@@ -309,7 +320,8 @@ public final class PreviewRenderer extends PictureInPictureRenderer<PreviewRende
         if (shownQuads == 0) {
           continue;
         }
-        pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline(layer.layer())));
+        pass.setPipeline(
+            RenderSystem.getCompiledPipeline(pipeline(layer.layer()), pass.activeSubpass()));
         RenderSystem.bindDefaultUniforms(pass);
         pass.setUniform(DYNAMIC_TRANSFORMS, transform);
         pass.setUniform(BLOCK_ATLAS, atlas, atlasSampler);
@@ -334,11 +346,15 @@ public final class PreviewRenderer extends PictureInPictureRenderer<PreviewRende
     }
   }
 
+  /**
+   * Vanilla's moving-block pipelines, without order-independent transparency ({@code
+   * RenderTypes#SOLID_MOVING_BLOCK} and the others, through {@code RenderPipelines#block}).
+   */
   private static RenderPipeline pipeline(ChunkSectionLayer layer) {
     return switch (layer) {
-      case SOLID -> RenderPipelines.SOLID_BLOCK;
-      case CUTOUT -> RenderPipelines.CUTOUT_BLOCK;
-      case TRANSLUCENT -> RenderPipelines.TRANSLUCENT_BLOCK;
+      case SOLID -> SOLID_BLOCK;
+      case CUTOUT -> CUTOUT_BLOCK;
+      case TRANSLUCENT -> TRANSLUCENT_BLOCK;
     };
   }
 
@@ -375,7 +391,7 @@ public final class PreviewRenderer extends PictureInPictureRenderer<PreviewRende
               RenderSystem.getDevice()
                   .createCommandEncoder()
                   .createRenderPass(
-                      PASS_LABEL, colorView, Optional.empty(), depthView, OptionalDouble.empty())) {
+                      PASS_LABEL, RenderPassLayouts.COLOR_DEPTH, colorView, depthView)) {
         RenderSystem.bindDefaultUniforms(pass);
         FeatureRenderDispatcher.renderAllFeatures(pass, frame);
       }

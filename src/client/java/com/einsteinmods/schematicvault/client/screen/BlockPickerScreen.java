@@ -171,9 +171,8 @@ final class BlockPickerScreen extends Screen {
   }
 
   @Override
-  public void extractRenderState(
-      GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-    super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+  public void extractRenderState(GuiGraphicsExtractor graphics) {
+    super.extractRenderState(graphics);
     graphics.centeredText(font, title, width / 2, TITLE_TOP, TITLE_COLOR);
   }
 
@@ -246,12 +245,7 @@ final class BlockPickerScreen extends Screen {
       }
 
       @Override
-      public void extractContent(
-          GuiGraphicsExtractor graphics,
-          int mouseX,
-          int mouseY,
-          boolean hovered,
-          float partialTick) {
+      public void extractContent(GuiGraphicsExtractor graphics, boolean hovered) {
         int y = getContentY() + (getContentHeight() - font.lineHeight) / 2 + 1;
         graphics.text(font, text, getContentX(), y, HEADER_COLOR);
       }
@@ -279,12 +273,7 @@ final class BlockPickerScreen extends Screen {
       }
 
       @Override
-      public void extractContent(
-          GuiGraphicsExtractor graphics,
-          int mouseX,
-          int mouseY,
-          boolean hovered,
-          float partialTick) {
+      public void extractContent(GuiGraphicsExtractor graphics, boolean hovered) {
         int x = getContentX();
         graphics.item(candidate.icon(), x, getContentY() + (getContentHeight() - ICON_SIZE) / 2);
         int y = getContentY() + (getContentHeight() - font.lineHeight) / 2 + 1;

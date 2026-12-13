@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import net.minecraft.client.renderer.texture.TextureManager;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
 
@@ -163,9 +164,10 @@ public final class RowThumbnails {
     }
     if (image != null) {
       Identifier texture = SchematicVaultClient.id(TEXTURE_PATH + nextTextureId++);
-      textures.register(texture, new ThumbnailTexture(texture.toString(), image));
+      TextureResources resources = ThumbnailTexture.upload(textures, texture, image);
       freeTexture(row);
       row.texture = texture;
+      row.resources = resources;
     }
   }
 
@@ -182,9 +184,11 @@ public final class RowThumbnails {
 
   private void freeTexture(Row row) {
     Identifier texture = row.texture;
-    if (texture != null) {
-      textures.release(texture);
+    TextureResources resources = row.resources;
+    if (texture != null && resources != null) {
+      ThumbnailTexture.release(textures, texture, resources);
       row.texture = null;
+      row.resources = null;
     }
   }
 
@@ -202,6 +206,7 @@ public final class RowThumbnails {
     private boolean loading;
     private @Nullable Path thumbnail;
     private @Nullable Identifier texture;
+    private @Nullable TextureResources resources;
 
     private Row(Path file, long frame) {
       this.file = file;

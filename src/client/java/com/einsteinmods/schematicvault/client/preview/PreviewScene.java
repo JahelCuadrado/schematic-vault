@@ -161,7 +161,7 @@ final class PreviewScene implements AutoCloseable {
         ByteBuffer vertexData = data.vertexBuffer();
         GpuBuffer vertices = device.createBuffer(LABEL, GpuBuffer.USAGE_VERTEX, vertexData);
         bytes += vertexData.remaining();
-        ByteBuffer indexData = data.indexBuffer();
+        ByteBuffer indexData = layer.indices();
         GpuBuffer indices = null;
         if (indexData != null) {
           bytes += indexData.remaining();

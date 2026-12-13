@@ -161,8 +161,9 @@ final class FilterChips extends AbstractWidget {
   }
 
   @Override
-  protected void extractWidgetRenderState(
-      GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+  protected void extractWidgetRenderState(GuiGraphicsExtractor graphics) {
+    int mouseX = graphics.mouseX();
+    int mouseY = graphics.mouseY();
     for (Chip chip : chips) {
       boolean hovered = chip.contains(mouseX, mouseY);
       int right = chip.x + chip.width;

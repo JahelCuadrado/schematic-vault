@@ -185,6 +185,11 @@ public final class VaultScreen extends Screen
   private int detailLeft;
   private int detailWidth;
 
+  /** Draws the screen under an open dropdown without the mouse; a field, so no lambda per frame. */
+  private final Runnable extractWithoutMouse = this::extractScreenWithoutMouse;
+
+  private @Nullable GuiGraphicsExtractor graphicsWithoutMouse;
+
   public VaultScreen(@Nullable Screen parent, VaultSession session) {
     super(TITLE);
     this.parent = parent;
@@ -921,12 +926,17 @@ public final class VaultScreen extends Screen
   }
 
   @Override
-  public void extractRenderState(
-      GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+  public void extractRenderState(GuiGraphicsExtractor graphics) {
+    int mouseX = graphics.mouseX();
+    int mouseY = graphics.mouseY();
     // Under an open dropdown nothing else shows as hovered.
-    boolean overDropdown = bar.isOverDropdown(mouseX, mouseY);
-    super.extractRenderState(
-        graphics, overDropdown ? -1 : mouseX, overDropdown ? -1 : mouseY, partialTick);
+    if (bar.isOverDropdown(mouseX, mouseY)) {
+      graphicsWithoutMouse = graphics;
+      graphics.extractWithoutMouse(extractWithoutMouse);
+      graphicsWithoutMouse = null;
+    } else {
+      super.extractRenderState(graphics);
+    }
     bar.extractDecorations(graphics);
     int footerTop = height - MARGIN - FOOTER_HEIGHT;
     int footerTextY = footerTop + (FOOTER_HEIGHT - font.lineHeight) / 2 + 1;
@@ -947,6 +957,13 @@ public final class VaultScreen extends Screen
           STATUS_COLOR);
     }
     bar.extractDropdown(graphics, mouseX, mouseY);
+  }
+
+  private void extractScreenWithoutMouse() {
+    GuiGraphicsExtractor graphics = graphicsWithoutMouse;
+    if (graphics != null) {
+      super.extractRenderState(graphics);
+    }
   }
 
   /** The message over the list area: first download, no catalog, or no match. */

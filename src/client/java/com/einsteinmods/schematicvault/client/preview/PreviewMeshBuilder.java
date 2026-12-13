@@ -8,9 +8,10 @@ import com.einsteinmods.schematicvault.core.volume.VolumeFormatException;
 import com.einsteinmods.schematicvault.core.volume.VoxelVolume;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.CompactVectorArray;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
 import com.mojang.blaze3d.vertex.QuadInstance;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexSorting;
 import com.mojang.datafixers.DataFixer;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
@@ -27,6 +28,7 @@ import java.util.function.BooleanSupplier;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.color.block.BlockColors;
+import net.minecraft.client.model.geom.builders.UVPair;
 import net.minecraft.client.renderer.block.BlockModelLighter;
 import net.minecraft.client.renderer.block.BlockQuadOutput;
 import net.minecraft.client.renderer.block.BlockStateModelSet;
@@ -35,6 +37,7 @@ import net.minecraft.client.renderer.block.FluidStateModelSet;
 import net.minecraft.client.renderer.block.ModelBlockRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -45,6 +48,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.ARGB;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.util.datafix.DataFixers;
 import net.minecraft.util.datafix.fixes.References;
@@ -58,16 +62,18 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.storage.TagValueInput;
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
 import org.jspecify.annotations.Nullable;
 
 /**
  * Builds a design's static mesh on the preview worker, the way vanilla's {@code
  * SectionCompiler#compile} builds a chunk section: block models through {@code
  * ModelBlockRenderer#tesselateBlock} (face culling, ambient occlusion, tints), fluids through
- * {@code FluidRenderer#tesselate}, one buffer per render layer, translucent quads sorted with
- * {@code MeshData#sortQuads}. Unlike a section it covers the whole design in one mesh, skips the
- * blocks {@link VisibleBlocks} hides, and creates the block entities that have a renderer (their
- * NBT loaded with {@code BlockEntity#loadWithComponents}, after the game's data fixer when older).
+ * {@code FluidRenderer#tesselate}, one buffer per render layer in the block vertex format,
+ * translucent quads sorted as 26.3's {@code MeshData#sortQuads} sorted them. Unlike a section it
+ * covers the whole design in one mesh, skips the blocks {@link VisibleBlocks} hides, and creates
+ * the block entities that have a renderer (their NBT loaded with {@code
+ * BlockEntity#loadWithComponents}, after the game's data fixer when older).
  *
  * <p>Layers: blocks are meshed in cell order (y slowest), so each render layer's quads come in
  * block Y order, bottom first, and the build notes where each Y layer starts ({@link
@@ -93,6 +99,7 @@ final class PreviewMeshBuilder {
 
   private static final int QUAD_BYTES = 4 * 28;
   private static final int INDICES_PER_QUAD = 6;
+  private static final int VERTICES_PER_QUAD = 4;
   private static final int MIN_BUFFER_BYTES = 64 * 1024;
   private static final int MAX_INITIAL_BUFFER_BYTES = 256 * 1024 * 1024;
 
@@ -351,8 +358,9 @@ final class PreviewMeshBuilder {
   }
 
   /**
-   * Where quads go: one buffer per render layer, started on its first quad. Also the fluid
-   * renderer's output, moving its section-relative vertices back to the design's coordinates.
+   * Where quads go: one buffer per render layer in the block vertex format, started on its first
+   * quad. Also the fluid renderer's output, moving its section-relative quads back to the design's
+   * coordinates.
    */
   private static final class Layers implements BlockQuadOutput, FluidRenderer.Output {
     private static final ChunkSectionLayer[] RENDER_LAYERS = ChunkSectionLayer.values();
@@ -365,10 +373,10 @@ final class PreviewMeshBuilder {
         new EnumMap<>(ChunkSectionLayer.class);
     private final EnumMap<ChunkSectionLayer, BufferBuilder> builders =
         new EnumMap<>(ChunkSectionLayer.class);
-    private final EnumMap<ChunkSectionLayer, OffsetConsumer> fluidOutputs =
-        new EnumMap<>(ChunkSectionLayer.class);
+    private final long[] fluidQuadsByLayer = new long[RENDER_LAYERS.length];
     private final List<ByteBufferBuilder> extraBuffers = new ArrayList<>();
     private long blockQuads;
+    private long fluidQuads;
     private float originX;
     private float originY;
     private float originZ;
@@ -393,9 +401,8 @@ final class PreviewMeshBuilder {
 
     /** Quads written so far to {@code layer}. */
     private int quads(ChunkSectionLayer layer) {
-      OffsetConsumer fluid = fluidOutputs.get(layer);
-      long fluidVertices = fluid == null ? 0 : fluid.vertices;
-      return Math.toIntExact(blockQuadsByLayer[layer.ordinal()] + fluidVertices / 4);
+      return Math.toIntExact(
+          blockQuadsByLayer[layer.ordinal()] + fluidQuadsByLayer[layer.ordinal()]);
     }
 
     void fluidOrigin(int x, int y, int z) {
@@ -405,30 +412,76 @@ final class PreviewMeshBuilder {
     }
 
     long quads() {
-      long fluidVertices = 0;
-      for (OffsetConsumer output : fluidOutputs.values()) {
-        fluidVertices += output.vertices;
-      }
-      return blockQuads + fluidVertices / 4;
+      return blockQuads + fluidQuads;
     }
 
+    /**
+     * A block quad, written as 26.3's {@code VertexConsumer#putBlockBakedQuad} wrote it, with each
+     * vertex's color as 26.4's {@code VertexConsumer#putBakedQuad} computes it (tint scaled by the
+     * vertex's brightness).
+     */
     @Override
     public void put(float x, float y, float z, BakedQuad quad, QuadInstance instance) {
       ChunkSectionLayer layer = forceSolid ? ChunkSectionLayer.SOLID : quad.materialInfo().layer();
-      builder(layer).putBlockBakedQuad(x, y, z, quad, instance);
+      BufferBuilder builder = builder(layer);
+      Vector3fc normal = quad.direction().getUnitVec3f();
+      int lightEmission = quad.materialInfo().lightEmission();
+      int tint = instance.getColor();
+      for (int vertex = 0; vertex < VERTICES_PER_QUAD; vertex++) {
+        Vector3fc position = quad.position(vertex);
+        long packedUv = quad.packedUV(vertex);
+        builder.addVertex(
+            position.x() + x,
+            position.y() + y,
+            position.z() + z,
+            ARGB.scaleRGB(tint, instance.getBrightness(vertex)),
+            UVPair.unpackU(packedUv),
+            UVPair.unpackV(packedUv),
+            instance.overlayCoords(),
+            instance.getLightCoordsWithEmission(vertex, lightEmission),
+            normal.x(),
+            normal.y(),
+            normal.z());
+      }
       blockQuads++;
       blockQuadsByLayer[layer.ordinal()]++;
     }
 
+    /**
+     * A fluid quad at section-relative {@code x y z}, written as 26.3's {@code
+     * FluidRenderer#vertex} wrote it (normal up, no overlay, the tint scaled by the face's
+     * brightness), moved back by the origin {@link #fluidOrigin} set.
+     */
     @Override
-    public VertexConsumer getBuilder(ChunkSectionLayer layer) {
-      OffsetConsumer output = fluidOutputs.get(layer);
-      if (output == null) {
-        output = new OffsetConsumer(builder(layer));
-        fluidOutputs.put(layer, output);
+    public void put(
+        ChunkSectionLayer layer,
+        float x,
+        float y,
+        float z,
+        BakedQuad quad,
+        int tintColor,
+        int brightness,
+        int lightCoords) {
+      BufferBuilder builder = builder(layer);
+      int color = ARGB.scaleRGB(tintColor, brightness);
+      for (int vertex = 0; vertex < VERTICES_PER_QUAD; vertex++) {
+        Vector3fc position = quad.position(vertex);
+        long packedUv = quad.packedUV(vertex);
+        builder.addVertex(
+            position.x() + x + originX,
+            position.y() + y + originY,
+            position.z() + z + originZ,
+            color,
+            UVPair.unpackU(packedUv),
+            UVPair.unpackV(packedUv),
+            OverlayTexture.NO_OVERLAY,
+            lightCoords,
+            0.0F,
+            1.0F,
+            0.0F);
       }
-      output.set(originX, originY, originZ);
-      return output;
+      fluidQuads++;
+      fluidQuadsByLayer[layer.ordinal()]++;
     }
 
     private BufferBuilder builder(ChunkSectionLayer layer) {
@@ -442,7 +495,7 @@ final class PreviewMeshBuilder {
         ByteBufferBuilder buffer =
             new ByteBufferBuilder(Math.clamp(expected, MIN_BUFFER_BYTES, MAX_INITIAL_BUFFER_BYTES));
         buffers.put(layer, buffer);
-        builder = new BufferBuilder(buffer, PrimitiveTopology.QUADS, layer.vertexFormat());
+        builder = new BufferBuilder(buffer, PrimitiveTopology.QUADS, DefaultVertexFormat.BLOCK);
         builders.put(layer, builder);
       }
       return builder;
@@ -469,6 +522,7 @@ final class PreviewMeshBuilder {
           }
           LayerOffsets layerOffsets =
               offsets[entry.getKey().ordinal()].finish(quads(entry.getKey()));
+          ByteBuffer sortedIndices = null;
           ByteBuffer layerIndices = null;
           if (entry.getKey().translucent()) {
             ByteBufferBuilder indices = new ByteBufferBuilder(MIN_BUFFER_BYTES);
@@ -482,12 +536,17 @@ final class PreviewMeshBuilder {
                     -((point.x() - centerX) * towardViewer.x()
                         + (point.y() - centerY) * towardViewer.y()
                         + (point.z() - centerZ) * towardViewer.z());
-            MeshData.SortState sorted = mesh.sortQuads(indices, VertexSorting.byDistance(distance));
-            if (wholeDesign && sorted != null) {
+            MeshData.SortState sorted = sortState(mesh);
+            ByteBufferBuilder.Result sortedResult =
+                sorted.buildSortedIndexBuffer(indices, VertexSorting.byDistance(distance));
+            sortedIndices = sortedResult == null ? null : sortedResult.byteBuffer();
+            if (wholeDesign) {
               layerIndices = layerIndices(sorted, distance, layerOffsets);
             }
           }
-          layers.add(new PreviewMesh.Layer(entry.getKey(), mesh, layerOffsets, layerIndices));
+          layers.add(
+              new PreviewMesh.Layer(
+                  entry.getKey(), mesh, layerOffsets, sortedIndices, layerIndices));
         }
       } catch (RuntimeException exception) {
         layers.forEach(layer -> layer.mesh().close());
@@ -509,6 +568,18 @@ final class PreviewMeshBuilder {
           standIns,
           quads(),
           height);
+    }
+
+    /**
+     * The quads' centers, as 26.3's {@code MeshData#sortQuads} found them: 26.4's reads only the
+     * section vertex format, while these meshes are in the block format.
+     */
+    private static MeshData.SortState sortState(MeshData mesh) {
+      int vertexCount = mesh.drawState().vertexCount();
+      CompactVectorArray centroids = new CompactVectorArray(vertexCount / VERTICES_PER_QUAD);
+      MeshData.decodeQuadCentroids(
+          mesh.vertexBuffer(), vertexCount, DefaultVertexFormat.BLOCK, centroids, 0);
+      return new MeshData.SortState(centroids, mesh.drawState().indexType());
     }
 
     /**
@@ -543,108 +614,6 @@ final class PreviewMeshBuilder {
     void close() {
       buffers.values().forEach(ByteBufferBuilder::close);
       extraBuffers.forEach(ByteBufferBuilder::close);
-    }
-  }
-
-  /** Writes to a buffer with every vertex moved by an offset; counts the vertices. */
-  private static final class OffsetConsumer implements VertexConsumer {
-    private final VertexConsumer target;
-    private float offsetX;
-    private float offsetY;
-    private float offsetZ;
-    private long vertices;
-
-    OffsetConsumer(VertexConsumer target) {
-      this.target = target;
-    }
-
-    void set(float x, float y, float z) {
-      offsetX = x;
-      offsetY = y;
-      offsetZ = z;
-    }
-
-    @Override
-    public VertexConsumer addVertex(float x, float y, float z) {
-      vertices++;
-      target.addVertex(x + offsetX, y + offsetY, z + offsetZ);
-      return this;
-    }
-
-    @Override
-    public void addVertex(
-        float x,
-        float y,
-        float z,
-        int color,
-        float u,
-        float v,
-        int overlayCoords,
-        int lightCoords,
-        float normalX,
-        float normalY,
-        float normalZ) {
-      vertices++;
-      target.addVertex(
-          x + offsetX,
-          y + offsetY,
-          z + offsetZ,
-          color,
-          u,
-          v,
-          overlayCoords,
-          lightCoords,
-          normalX,
-          normalY,
-          normalZ);
-    }
-
-    @Override
-    public VertexConsumer setColor(int red, int green, int blue, int alpha) {
-      target.setColor(red, green, blue, alpha);
-      return this;
-    }
-
-    @Override
-    public VertexConsumer setColor(int color) {
-      target.setColor(color);
-      return this;
-    }
-
-    @Override
-    public VertexConsumer setUv(float u, float v) {
-      target.setUv(u, v);
-      return this;
-    }
-
-    @Override
-    public VertexConsumer setUv1(int u, int v) {
-      target.setUv1(u, v);
-      return this;
-    }
-
-    @Override
-    public VertexConsumer setUv2(int u, int v) {
-      target.setUv2(u, v);
-      return this;
-    }
-
-    @Override
-    public VertexConsumer setUv3(float u, float v) {
-      target.setUv3(u, v);
-      return this;
-    }
-
-    @Override
-    public VertexConsumer setNormal(float x, float y, float z) {
-      target.setNormal(x, y, z);
-      return this;
-    }
-
-    @Override
-    public VertexConsumer setLineWidth(float width) {
-      target.setLineWidth(width);
-      return this;
     }
   }
 }

@@ -35,11 +35,7 @@ abstract class MalilibDirectoryEntryMixin {
                   "Lfi/dy/masa/malilib/gui/widgets/WidgetDirectoryEntry;getDisplayName()Ljava/lang/String;"),
       require = 0)
   private void schematicvault$drawThumbnail(
-      @Coerce GuiGraphicsExtractor graphics,
-      int mouseX,
-      int mouseY,
-      boolean selected,
-      CallbackInfo info) {
+      @Coerce GuiGraphicsExtractor graphics, boolean selected, CallbackInfo info) {
     LitematicaBrowserPanel.drawRow(graphics, this, selected);
   }
 

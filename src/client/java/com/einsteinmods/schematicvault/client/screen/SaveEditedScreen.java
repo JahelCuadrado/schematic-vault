@@ -110,9 +110,8 @@ final class SaveEditedScreen extends Screen {
   }
 
   @Override
-  public void extractRenderState(
-      GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-    super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+  public void extractRenderState(GuiGraphicsExtractor graphics) {
+    super.extractRenderState(graphics);
     int top = height / 2 - Button.DEFAULT_HEIGHT;
     graphics.centeredText(font, title, width / 2, top - LINE_GAP * 2 - font.lineHeight, TEXT_COLOR);
     EditBox box = nameBox;

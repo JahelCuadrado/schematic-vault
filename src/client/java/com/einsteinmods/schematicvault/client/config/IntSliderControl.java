@@ -8,7 +8,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.Mth;
 
 /**
  * Whole-number row in the style of YACL's slider controller: shows the value (with digit grouping),
@@ -137,7 +136,7 @@ final class IntSliderControl extends OptionControl<Integer> {
 
   /** Only while it can be used: a disabled row just shows its value. */
   private boolean showsTrack() {
-    return active && (isHoveredOrFocused() || dragging);
+    return active && (isHighlighted() || dragging);
   }
 
   private int trackWidth() {
@@ -157,11 +156,11 @@ final class IntSliderControl extends OptionControl<Integer> {
   }
 
   private double fraction() {
-    return Mth.clamp((double) (get() - min) / (max - min), 0.0, 1.0);
+    return Math.clamp((double) (get() - min) / (max - min), 0.0, 1.0);
   }
 
   private void setFromMouse(double mouseX) {
-    double ratio = Mth.clamp((mouseX - trackLeft()) / (trackRight() - trackLeft()), 0.0, 1.0);
+    double ratio = Math.clamp((mouseX - trackLeft()) / (trackRight() - trackLeft()), 0.0, 1.0);
     setByPlayer(snap.applyAsInt((int) Math.round(min + ratio * (max - min))));
   }
 }

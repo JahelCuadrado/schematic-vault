@@ -48,6 +48,14 @@ final class SchematicList extends ObjectSelectionList<SchematicList.Row> {
   /** The rows shown, in order (same as the entries, without vanilla's per-call list wrapper). */
   private Row[] shown = new Row[0];
 
+  /**
+   * Whether this frame's mouse is over the list: 26.4 tracks the hovered row from the real mouse
+   * ({@code AbstractSelectionList#update}), so a mouse the screen hid (under its open dropdown,
+   * {@code GuiGraphicsExtractor#extractWithoutMouse}) would still hover a row; 26.3 took it from
+   * the drawn mouse.
+   */
+  private boolean mouseOverThisFrame;
+
   SchematicList(
       Minecraft minecraft,
       int width,
@@ -137,15 +145,20 @@ final class SchematicList extends ObjectSelectionList<SchematicList.Row> {
     return shown.length * ROW_HEIGHT + CONTENT_PADDING;
   }
 
+  @Override
+  protected @Nullable Row getHovered() {
+    return mouseOverThisFrame ? super.getHovered() : null;
+  }
+
   /** Only the rows inside the list's area. */
   @Override
-  protected void extractListItems(
-      GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+  protected void extractListItems(GuiGraphicsExtractor graphics) {
+    mouseOverThisFrame = isMouseOver(graphics.mouseX(), graphics.mouseY());
     int offset = (int) scrollAmount();
     int first = Math.max(0, (offset - TOP_PADDING) / ROW_HEIGHT);
     int last = Math.min(shown.length - 1, (offset + height) / ROW_HEIGHT);
     for (int position = first; position <= last; position++) {
-      extractItem(graphics, mouseX, mouseY, partialTick, shown[position]);
+      extractItem(graphics, shown[position]);
     }
   }
 
@@ -177,8 +190,7 @@ final class SchematicList extends ObjectSelectionList<SchematicList.Row> {
     }
 
     @Override
-    public void extractContent(
-        GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float partialTick) {
+    public void extractContent(GuiGraphicsExtractor graphics, boolean hovered) {
       int x = getContentX();
       int y = getContentY();
       if (!thumbnailUrlBuilt) {

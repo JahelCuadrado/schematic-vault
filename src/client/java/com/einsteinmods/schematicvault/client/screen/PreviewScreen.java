@@ -326,9 +326,8 @@ final class PreviewScreen extends Screen implements BlockListPanel.Actions {
   }
 
   @Override
-  public void extractRenderState(
-      GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-    super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+  public void extractRenderState(GuiGraphicsExtractor graphics) {
+    super.extractRenderState(graphics);
     graphics.centeredText(font, shownTitle, width / 2, TITLE_TOP, TITLE_COLOR);
     Component label = layerLabel;
     if (label != null) {

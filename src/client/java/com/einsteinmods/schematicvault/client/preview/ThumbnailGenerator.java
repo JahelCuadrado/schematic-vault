@@ -369,9 +369,9 @@ public final class ThumbnailGenerator {
             LABEL,
             GpuBuffer.USAGE_COPY_DST | GpuBuffer.USAGE_MAP_READ,
             (long) SIZE * SIZE * pixelBytes);
-    device
-        .createCommandEncoder()
-        .copyTextureToBuffer(color, pixels, 0L, () -> read(pixels, pixelBytes), 0);
+    // Read once the GPU finished the copy, as vanilla's Screenshot#takeScreenshot does.
+    device.createCommandEncoder().copyTextureToBuffer(color, pixels, 0L, 0);
+    RenderSystem.queueFencedTask(() -> read(pixels, pixelBytes));
   }
 
   /** Render thread, once the GPU finished the copy: frees the scene, writes on the worker. */

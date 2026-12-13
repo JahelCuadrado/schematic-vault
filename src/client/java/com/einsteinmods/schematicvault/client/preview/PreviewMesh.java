@@ -40,9 +40,11 @@ record PreviewMesh(
     int height)
     implements AutoCloseable {
   /**
-   * A render layer's quads; {@code mesh} holds a sorted index buffer for translucent quads.
+   * A render layer's quads.
    *
    * @param offsets where each Y layer's quads start
+   * @param indices translucent quads only: the indices sorted for the first view (owned by the
+   *     mesh's buffers); null otherwise
    * @param layerIndices translucent quads of the whole design only: the indices sorted inside each
    *     Y layer, layers bottom first, so a run of them draws a range of layers (owned by the mesh's
    *     buffers); null otherwise
@@ -51,6 +53,7 @@ record PreviewMesh(
       ChunkSectionLayer layer,
       MeshData mesh,
       LayerOffsets offsets,
+      @Nullable ByteBuffer indices,
       @Nullable ByteBuffer layerIndices) {}
 
   PreviewMesh {

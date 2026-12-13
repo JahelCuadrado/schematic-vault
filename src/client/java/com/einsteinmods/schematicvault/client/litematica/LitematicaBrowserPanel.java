@@ -48,6 +48,7 @@ public final class LitematicaBrowserPanel {
         shown = new BrowserPreview(Minecraft.getInstance(), browser);
         preview = shown;
       }
+      LitematicaIntegration.removeOwnButtons(screen);
       LitematicaIntegration.keepMainMenuClear(screen);
       LitematicaIntegration.addPanelButton(screen, shown);
       LitematicaIntegration.addThumbnailButton(screen, shown.thumbnails());

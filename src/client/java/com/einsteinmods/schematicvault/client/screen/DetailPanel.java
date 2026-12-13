@@ -26,6 +26,7 @@ import java.util.function.Function;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.components.AbstractScrollArea;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.MultiLineTextWidget;
 import net.minecraft.client.gui.components.ScrollableLayout;
@@ -53,6 +54,14 @@ final class DetailPanel {
 
   /** Tallest preview, in GUI pixels: past it the details would get too little room. */
   private static final int MAX_PREVIEW_HEIGHT = 240;
+
+  /**
+   * Scroll speed and scrollbar gap of vanilla's default {@code ScrollableLayout} (its 3-argument
+   * constructor), which 26.4's constructor with a reserve strategy takes explicitly.
+   */
+  private static final int SCROLL_RATE = 10;
+
+  private static final int SCROLLBAR_SPACING = 4;
 
   /** Share of the panel's height the preview takes, in percent. */
   private static final int PREVIEW_SHARE_PERCENT = 45;
@@ -189,7 +198,13 @@ final class DetailPanel {
     int detailsHeight = Math.max(1, height - previewHeight - SPACING);
     ScrollableLayout scrollable =
         new ScrollableLayout(
-            minecraft, column, detailsHeight, ScrollableLayout.ReserveStrategy.RIGHT);
+            minecraft,
+            column,
+            detailsHeight,
+            AbstractScrollArea.defaultSettings(SCROLL_RATE),
+            SCROLLBAR_SPACING,
+            ScrollableLayout.ReserveStrategy.RIGHT,
+            null);
     scrollable.setMinWidth(contentWidth);
     scrollable.setMinHeight(detailsHeight);
     panel.addChild(scrollable);

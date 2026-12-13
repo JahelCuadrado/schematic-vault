@@ -29,6 +29,7 @@ import fi.dy.masa.litematica.util.WorldUtils;
 import fi.dy.masa.malilib.gui.GuiBase;
 import fi.dy.masa.malilib.gui.button.ButtonBase;
 import fi.dy.masa.malilib.gui.button.ButtonGeneric;
+import fi.dy.masa.malilib.gui.button.IButtonActionHandler;
 import fi.dy.masa.malilib.gui.widgets.WidgetBase;
 import fi.dy.masa.malilib.gui.widgets.WidgetDirectoryEntry;
 import fi.dy.masa.malilib.gui.widgets.WidgetFileBrowserBase.DirectoryEntry;
@@ -267,8 +268,7 @@ final class LitematicaIntegration implements LitematicaBridge {
     int x = MENU_COLUMN_X + column + MENU_COLUMN_GAP;
     mainMenu.addButton(
         new VaultMenuButton(x, width, label),
-        (clicked, mouseButton) ->
-            SchematicVaultClient.openVault(Minecraft.getInstance(), mainMenu));
+        handled(() -> SchematicVaultClient.openVault(Minecraft.getInstance(), mainMenu)));
   }
 
   /**
@@ -287,7 +287,7 @@ final class LitematicaIntegration implements LitematicaBridge {
         || !(screen instanceof MalilibScreenAccess access)) {
       return;
     }
-    List<?> buttons = access.schematicvault$buttons();
+    List<?> buttons = access.schematicvault$widgets();
     int last = buttons.size() - 1;
     if (last < 0 || !(buttons.get(last) instanceof ButtonBase menu)) {
       return;
@@ -303,6 +303,34 @@ final class LitematicaIntegration implements LitematicaBridge {
         return;
       }
     }
+  }
+
+  /**
+   * Removes the buttons this mod added to {@code screen} before {@code GuiSchematicLoad} rebuilt
+   * its own. Since Litematica 0.30 {@code GuiSchematicLoad#onSelectionChange} removes only the
+   * buttons it made ({@code GuiSchematicBrowserBase#clearCachedButtons}), not all of them, so
+   * without this every selection would add another copy. Run it before adding them again.
+   *
+   * @param screen the {@code GuiSchematicLoad}, as {@code Object} so the mixin names no Litematica
+   *     type
+   */
+  static void removeOwnButtons(Object screen) {
+    if (screen instanceof MalilibScreenAccess access) {
+      access
+          .schematicvault$widgets()
+          .removeIf(widget -> widget instanceof PanelButton || widget instanceof ThumbnailButton);
+    }
+  }
+
+  /**
+   * A button action that runs {@code action} for any mouse button and reports the click handled, as
+   * MaLiLib's deprecated {@code IButtonActionListener#handleAction} does.
+   */
+  private static IButtonActionHandler handled(Runnable action) {
+    return (clicked, mouseButton) -> {
+      action.run();
+      return true;
+    };
   }
 
   private static boolean overlapInRow(ButtonBase first, ButtonBase second) {
@@ -324,7 +352,7 @@ final class LitematicaIntegration implements LitematicaBridge {
     PanelButton button =
         new PanelButton(StringUtils.translate(ENLARGE_KEY), StringUtils.translate(SHOW_ANYWAY_KEY));
     panelButton = button;
-    browser.addButton(button, (clicked, mouseButton) -> preview.pressButton());
+    browser.addButton(button, handled(preview::pressButton));
   }
 
   /**
@@ -345,7 +373,7 @@ final class LitematicaIntegration implements LitematicaBridge {
     int x = browser.getScreenWidth() - width - THUMBNAIL_BUTTON_RIGHT_MARGIN;
     browser.addButton(
         new ThumbnailButton(x, width, generate, cancel, thumbnails),
-        (clicked, mouseButton) -> thumbnails.press(currentFolder(browser)));
+        handled(() -> thumbnails.press(currentFolder(browser))));
   }
 
   /**
@@ -382,7 +410,8 @@ final class LitematicaIntegration implements LitematicaBridge {
     }
     Identifier texture = known.texture();
     if (texture != null) {
-      drawRowImage(graphics, texture, widget, widget.getX(), selected);
+      // MaLiLib 0.31 outlines the row for either flag (WidgetDirectoryEntry#render).
+      drawRowImage(graphics, texture, widget, widget.getX(), selected || widget.isSelected());
       rows.markImageDrawn();
     }
   }
@@ -663,8 +692,8 @@ final class LitematicaIntegration implements LitematicaBridge {
     }
 
     @Override
-    public void render(GuiContext context, int mouseX, int mouseY, boolean selected) {
-      super.render(context, mouseX, mouseY, selected);
+    public void render(GuiContext context, boolean selected) {
+      super.render(context, selected);
       context.renderItem(ICON, x + MENU_ICON_X_OFFSET, y + MENU_ICON_Y_OFFSET);
       drawStringWithShadow(
           context,
@@ -677,15 +706,13 @@ final class LitematicaIntegration implements LitematicaBridge {
 
   /**
    * The info panel's button. Its screen draws buttons ({@code GuiBase#drawButtons}) before the
-   * list, so the panel's dark box would cover it: that call only notes the pointer, and {@link
-   * #drawOverPanel} draws it once the panel is done. It stays a button of the screen for its
-   * clicks.
+   * list, so the panel's dark box would cover it: that call draws nothing, and {@link
+   * #drawOverPanel} draws it once the panel is done, with the pointer of the panel's context. It
+   * stays a button of the screen for its clicks.
    */
   private static final class PanelButton extends ButtonGeneric {
     private final String enlargeLabel;
     private final String showAnywayLabel;
-    private int mouseX;
-    private int mouseY;
     private boolean showsAnyway;
 
     PanelButton(String enlargeLabel, String showAnywayLabel) {
@@ -696,9 +723,8 @@ final class LitematicaIntegration implements LitematicaBridge {
     }
 
     @Override
-    public void render(GuiContext context, int mouseX, int mouseY, boolean selected) {
-      this.mouseX = mouseX;
-      this.mouseY = mouseY;
+    public void render(GuiContext context, boolean selected) {
+      // Drawn by drawOverPanel.
     }
 
     void update(BrowserPanelLayout layout, boolean shown, boolean offersAnyway, boolean active) {
@@ -713,7 +739,7 @@ final class LitematicaIntegration implements LitematicaBridge {
     }
 
     void drawOverPanel(GuiContext context) {
-      super.render(context, mouseX, mouseY, false);
+      super.render(context, false);
     }
   }
 
@@ -741,14 +767,14 @@ final class LitematicaIntegration implements LitematicaBridge {
     }
 
     @Override
-    public void render(GuiContext context, int mouseX, int mouseY, boolean selected) {
+    public void render(GuiContext context, boolean selected) {
       visible = LitematicaBrowserPanel.rowHookWorks();
       boolean running = thumbnails.running();
       if (running != showsCancel) {
         showsCancel = running;
         setDisplayString(running ? cancelLabel : generateLabel);
       }
-      super.render(context, mouseX, mouseY, selected);
+      super.render(context, selected);
       // The same string until it changes: measured once.
       String shown = thumbnails.status();
       if (shown != status) {

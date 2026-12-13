@@ -270,8 +270,7 @@ final class BlockListPanel {
   /** "Other changes", above the rules that decide no block of the layers shown. */
   private final class Heading extends Line {
     @Override
-    public void extractContent(
-        GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float partialTick) {
+    public void extractContent(GuiGraphicsExtractor graphics, boolean hovered) {
       int y = getContentY() + (getContentHeight() - font.lineHeight) / 2 + 1;
       graphics.text(font, OTHER_CHANGES, getContentX(), y, HEADING_COLOR);
     }
@@ -359,8 +358,9 @@ final class BlockListPanel {
     }
 
     @Override
-    public void extractContent(
-        GuiGraphicsExtractor graphics, int mouseX, int mouseY, boolean hovered, float partialTick) {
+    public void extractContent(GuiGraphicsExtractor graphics, boolean hovered) {
+      int mouseX = graphics.mouseX();
+      int mouseY = graphics.mouseY();
       int x = getContentX();
       int y = getContentY();
       int right = getContentRight();
@@ -370,7 +370,7 @@ final class BlockListPanel {
       int replacementRight = right;
       if (undoButton != null) {
         undoButton.setPosition(right - UNDO_SIZE, y + (getContentHeight() - UNDO_SIZE) / 2);
-        undoButton.extractRenderState(graphics, mouseX, mouseY, partialTick);
+        undoButton.extractRenderState(graphics);
         replacementRight = right - UNDO_SIZE - GAP - ICON_SIZE - GAP;
         graphics.item(
             replacementIcon,
